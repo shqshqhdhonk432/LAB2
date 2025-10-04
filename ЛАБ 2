@@ -1,0 +1,401 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+#include <limits>
+#include <algorithm>
+
+// ===== 1. Enum =====
+enum class TariffClass {
+    Economy,
+    Business,
+    First
+};
+
+// ===== 2. Tariff Class =====
+class Tariff {
+private:
+    std::string destination;
+    double basePrice;
+    TariffClass tariffClass;
+
+public:
+    Tariff(const std::string& dest, double price, TariffClass tClass)
+        : destination(dest), basePrice(price), tariffClass(tClass) {
+    }
+
+    // Getters
+    std::string getDestination() const { return destination; }
+    double getBasePrice() const { return basePrice; }
+    TariffClass getTariffClass() const { return tariffClass; }
+
+    // Price calculation method based on class
+    double getPrice() const {
+        double multiplier = 1.0;
+        switch (tariffClass) {
+        case TariffClass::Economy: multiplier = 1.0; break;
+        case TariffClass::Business: multiplier = 2.5; break;
+        case TariffClass::First: multiplier = 5.0; break;
+        }
+        return basePrice * multiplier;
+    }
+
+    void printInfo() const {
+        std::string className;
+        switch (tariffClass) {
+        case TariffClass::Economy: className = "Economy"; break;
+        case TariffClass::Business: className = "Business"; break;
+        case TariffClass::First: className = "First"; break;
+        }
+        std::cout << "Destination: " << destination
+            << " | Class: " << className
+            << " | Price: " << getPrice() << " $" << std::endl;
+    }
+};
+
+// ===== 3. Passenger Class =====
+class Passenger {
+private:
+    std::string passportNumber;
+    std::string name;
+
+public:
+    Passenger(const std::string& passport, const std::string& passengerName)
+        : passportNumber(passport), name(passengerName) {
+    }
+
+    // Getters
+    std::string getPassport() const { return passportNumber; }
+    std::string getName() const { return name; }
+
+    void printInfo() const {
+        std::cout << "Passenger: " << name << " (Passport: " << passportNumber << ")" << std::endl;
+    }
+};
+
+// ===== 4. Ticket Class =====
+class Ticket {
+private:
+    static int nextTicketNumber;
+    int ticketNumber;
+    std::shared_ptr<Passenger> passenger;
+    std::shared_ptr<Tariff> tariff;
+
+public:
+    Ticket(std::shared_ptr<Passenger> pass, std::shared_ptr<Tariff> tar)
+        : passenger(pass), tariff(tar) {
+        ticketNumber = nextTicketNumber++;
+    }
+
+    double calculatePrice() const {
+        return tariff->getPrice();
+    }
+
+    void printInfo() const {
+        std::cout << "Ticket #" << ticketNumber << " | ";
+        passenger->printInfo();
+        std::cout << "   ";
+        tariff->printInfo();
+        std::cout << "   Total: " << calculatePrice() << " $" << std::endl;
+    }
+
+    // Getter for passport (for search)
+    std::string getPassengerPassport() const {
+        return passenger->getPassport();
+    }
+
+    // Getter for passenger name
+    std::string getPassengerName() const {
+        return passenger->getName();
+    }
+};
+
+// Initialize static variable
+int Ticket::nextTicketNumber = 1;
+
+// ===== 5. Airport Class (Singleton) =====
+class Airport {
+private:
+    // Private constructors for Singleton
+    Airport() = default;
+    Airport(const Airport&) = delete;
+    Airport& operator=(const Airport&) = delete;
+
+    static Airport* instance;
+
+    // Data
+    std::vector<std::shared_ptr<Tariff>> tariffs;
+    std::vector<std::shared_ptr<Passenger>> passengers;
+    std::vector<std::shared_ptr<Ticket>> tickets;
+
+public:
+    // Singleton instance getter
+    static Airport* getInstance() {
+        if (instance == nullptr) {
+            instance = new Airport();
+        }
+        return instance;
+    }
+
+    // Destructor
+    ~Airport() {
+        std::cout << "Airport destructor: cleaning up memory..." << std::endl;
+    }
+
+    // === Tariff Management Methods ===
+    void addTariff() {
+        std::string destination;
+        double price;
+        int classChoice;
+
+        std::cout << "Enter destination: ";
+        std::cin.ignore();
+        std::getline(std::cin, destination);
+
+        std::cout << "Enter base price: ";
+        while (!(std::cin >> price) || price <= 0) {
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            std::cout << "Error! Enter a positive number: ";
+        }
+
+        std::cout << "Select class (0-Economy, 1-Business, 2-First): ";
+        while (!(std::cin >> classChoice) || classChoice < 0 || classChoice > 2) {
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            std::cout << "Error! Enter 0, 1 or 2: ";
+        }
+
+        TariffClass tClass = static_cast<TariffClass>(classChoice);
+        tariffs.push_back(std::make_shared<Tariff>(destination, price, tClass));
+        std::cout << "Tariff added successfully!" << std::endl;
+    }
+
+    void printTariffs() const {
+        if (tariffs.empty()) {
+            std::cout << "Tariff list is empty." << std::endl;
+            return;
+        }
+        std::cout << "=== Tariff List ===" << std::endl;
+        for (size_t i = 0; i < tariffs.size(); ++i) {
+            std::cout << i + 1 << ". ";
+            tariffs[i]->printInfo();
+        }
+    }
+
+    // === Passenger Management Methods ===
+    void addPassenger() {
+        std::string passport, name;
+
+        std::cout << "Enter passport number: ";
+        std::cin.ignore();
+        std::getline(std::cin, passport);
+
+        // Check if passenger already exists
+        auto existingPassenger = std::find_if(passengers.begin(), passengers.end(),
+            [&passport](const std::shared_ptr<Passenger>& p) {
+                return p->getPassport() == passport;
+            });
+
+        if (existingPassenger != passengers.end()) {
+            std::cout << "Error! Passenger with this passport already exists." << std::endl;
+            return;
+        }
+
+        std::cout << "Enter passenger name: ";
+        std::getline(std::cin, name);
+
+        passengers.push_back(std::make_shared<Passenger>(passport, name));
+        std::cout << "Passenger added successfully!" << std::endl;
+    }
+
+    void printPassengers() const {
+        if (passengers.empty()) {
+            std::cout << "Passenger list is empty." << std::endl;
+            return;
+        }
+        std::cout << "=== Passenger List ===" << std::endl;
+        for (const auto& passenger : passengers) {
+            passenger->printInfo();
+        }
+    }
+
+    // === Ticket Purchase Method ===
+    void buyTicket() {
+        if (passengers.empty() || tariffs.empty()) {
+            std::cout << "Error! No passengers or tariffs available." << std::endl;
+            return;
+        }
+
+        std::string passport;
+        std::cout << "Enter passenger's passport number: ";
+        std::cin.ignore();
+        std::getline(std::cin, passport);
+
+        // Find passenger
+        auto passengerIt = std::find_if(passengers.begin(), passengers.end(),
+            [&passport](const std::shared_ptr<Passenger>& p) {
+                return p->getPassport() == passport;
+            });
+
+        if (passengerIt == passengers.end()) {
+            std::cout << "Passenger not found!" << std::endl;
+            return;
+        }
+
+        // Select tariff
+        printTariffs();
+        int tariffIndex;
+        std::cout << "Select tariff (number): ";
+        while (!(std::cin >> tariffIndex) || tariffIndex < 1 || tariffIndex > static_cast<int>(tariffs.size())) {
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            std::cout << "Error! Enter number from 1 to " << tariffs.size() << ": ";
+        }
+
+        // Create ticket
+        auto ticket = std::make_shared<Ticket>(*passengerIt, tariffs[tariffIndex - 1]);
+        tickets.push_back(ticket);
+        std::cout << "Ticket sold successfully!" << std::endl;
+        ticket->printInfo();
+    }
+
+    // === Method to calculate passenger's ticket cost ===
+    void calculatePassengerTickets() const {
+        std::string passport;
+        std::cout << "Enter passenger's passport number: ";
+        std::cin.ignore();
+        std::getline(std::cin, passport);
+
+        double total = 0.0;
+        bool found = false;
+
+        std::cout << "=== Tickets for passenger ===" << std::endl;
+        for (const auto& ticket : tickets) {
+            if (ticket->getPassengerPassport() == passport) {
+                if (!found) {
+                    found = true;
+                }
+                ticket->printInfo();
+                total += ticket->calculatePrice();
+            }
+        }
+
+        if (found) {
+            std::cout << "Total cost for passenger: " << total << " $" << std::endl;
+        }
+        else {
+            std::cout << "No tickets found for this passenger." << std::endl;
+        }
+    }
+
+    // === Method to calculate total revenue ===
+    void calculateTotalRevenue() const {
+        double total = 0.0;
+        for (const auto& ticket : tickets) {
+            total += ticket->calculatePrice();
+        }
+        std::cout << "Total revenue from all sold tickets: " << total << " $" << std::endl;
+    }
+
+    // === Method to display all tickets ===
+    void printAllTickets() const {
+        if (tickets.empty()) {
+            std::cout << "No tickets sold." << std::endl;
+            return;
+        }
+        std::cout << "=== All Sold Tickets ===" << std::endl;
+        for (const auto& ticket : tickets) {
+            ticket->printInfo();
+        }
+    }
+
+    // === Method to get passenger by passport ===
+    std::shared_ptr<Passenger> getPassengerByPassport(const std::string& passport) const {
+        auto it = std::find_if(passengers.begin(), passengers.end(),
+            [&passport](const std::shared_ptr<Passenger>& p) {
+                return p->getPassport() == passport;
+            });
+        return (it != passengers.end()) ? *it : nullptr;
+    }
+};
+
+// Initialize static pointer
+Airport* Airport::instance = nullptr;
+
+// ===== 6. Menu Functions =====
+void displayMenu() {
+    std::cout << "\n=== Airport Management System ===" << std::endl;
+    std::cout << "1. Add Tariff" << std::endl;
+    std::cout << "2. Show All Tariffs" << std::endl;
+    std::cout << "3. Add Passenger" << std::endl;
+    std::cout << "4. Show All Passengers" << std::endl;
+    std::cout << "5. Sell Ticket" << std::endl;
+    std::cout << "6. Show All Tickets" << std::endl;
+    std::cout << "7. Calculate Passenger's Ticket Cost" << std::endl;
+    std::cout << "8. Calculate Total Revenue" << std::endl;
+    std::cout << "0. Exit" << std::endl;
+    std::cout << "Select action: ";
+}
+
+int getMenuChoice() {
+    int choice;
+    while (!(std::cin >> choice)) {
+        std::cin.clear();
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        std::cout << "Error! Enter a number: ";
+    }
+    return choice;
+}
+
+int main() {
+    // Set locale for English output
+    std::locale::global(std::locale("en_US.UTF-8"));
+
+    Airport* airport = Airport::getInstance();
+    int choice;
+
+    std::cout << "Welcome to Airport Management System!" << std::endl;
+
+    do {
+        displayMenu();
+        choice = getMenuChoice();
+
+        switch (choice) {
+        case 1:
+            airport->addTariff();
+            break;
+        case 2:
+            airport->printTariffs();
+            break;
+        case 3:
+            airport->addPassenger();
+            break;
+        case 4:
+            airport->printPassengers();
+            break;
+        case 5:
+            airport->buyTicket();
+            break;
+        case 6:
+            airport->printAllTickets();
+            break;
+        case 7:
+            airport->calculatePassengerTickets();
+            break;
+        case 8:
+            airport->calculateTotalRevenue();
+            break;
+        case 0:
+            std::cout << "Exiting program..." << std::endl;
+            break;
+        default:
+            std::cout << "Invalid choice!" << std::endl;
+        }
+    } while (choice != 0);
+
+    // Clean up Singleton instance
+    delete airport;
+
+    return 0;
+}
